@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>At The Table: captions</title>
+<style>
+:root{--size:26px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#fff;color:#111;height:100vh;display:flex;flex-direction:column}
+header{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-bottom:1px solid #ddd;font-size:15px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:#f3f4f6}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+#log{flex:1;overflow-y:auto;padding:14px 16px}
+.line{font-size:var(--size);line-height:1.35;margin:0 0 14px}
+.line b{display:block;font-size:15px;letter-spacing:.01em;margin-bottom:2px}
+#tools{border-top:1px solid #ddd;padding:10px;display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:8px}
+button{font-size:17px;font-weight:600;padding:12px 14px;border-radius:10px;border:0;cursor:pointer;background:#f3f4f6;color:#111}
+button.main{background:#2563eb;color:#fff;flex:1}
+input{flex:1;font-size:18px;padding:12px;border:2px solid #ccc;border-radius:10px}
+#catch{display:none;cursor:pointer;background:#eef2ff;border-radius:10px;padding:12px 14px;font-size:19px;white-space:pre-wrap}
+</style></head><body>
+<header id="people"><span>At the table:</span></header>
+<div id="log" aria-live="polite"></div>
+<div id="tools">
+  <div id="catch"></div>
+  <div class="row">
+    <button class="main" id="missed">What did I miss?</button>
+    <button id="smaller" aria-label="Smaller text">A-</button>
+    <button id="bigger" aria-label="Bigger text">A+</button>
+  </div>
+  <form class="row" id="sayform">
+    <input id="say" placeholder="Type to speak out loud" autocomplete="off">
+    <button>Say it</button>
+  </form>
+</div>
+<script>
+const log=document.getElementById('log'),people=document.getElementById('people'),cat=document.getElementById('catch');
+let size=26;
+function setSize(d){size=Math.max(16,Math.min(56,size+d));document.documentElement.style.setProperty('--size',size+'px')}
+document.getElementById('smaller').onclick=()=>setSize(-4);
+document.getElementById('bigger').onclick=()=>setSize(4);
+function add(l){
+  const near=log.scrollHeight-log.scrollTop-log.clientHeight<80;
+  const p=document.createElement('p');p.className='line';
+  const b=document.createElement('b');b.textContent=l.speaker;b.style.color=l.color;
+  p.appendChild(b);p.appendChild(document.createTextNode(l.text));log.appendChild(p);
+  if(near)log.scrollTop=log.scrollHeight;
+}
+function setPeople(list){
+  people.innerHTML='<span>At the table:</span>';
+  list.forEach(([n,c])=>{const s=document.createElement('span');s.className='chip';s.innerHTML='<i></i>';s.querySelector('i').style.background=c;s.append(n);people.appendChild(s)});
+}
+function connect(){
+  const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws/view');
+  ws.onmessage=e=>{const m=JSON.parse(e.data);
+    if(m.type==='history'){log.innerHTML='';m.lines.forEach(add);setPeople(m.people)}
+    if(m.type==='caption')add(m);
+    if(m.type==='people')setPeople(m.people)};
+  ws.onclose=()=>setTimeout(connect,1500);
+}
+connect();
+cat.onclick=()=>{cat.style.display='none'};
+document.getElementById('missed').onclick=async()=>{
+  cat.style.display='block';cat.textContent='Catching you up...';
+  try{const r=await fetch('/api/missed?seconds=120');cat.textContent=(await r.json()).answer}
+  catch(e){cat.textContent='Could not reach the hub.'}
+};
+document.getElementById('sayform').onsubmit=e=>{
+  e.preventDefault();const t=document.getElementById('say').value.trim();if(!t)return;
+  const u=new SpeechSynthesisUtterance(t);speechSynthesis.speak(u);document.getElementById('say').value='';
+};
+</script></body></html>
